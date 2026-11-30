@@ -1,5 +1,5 @@
 'use strict';
-/* 화성학 스터디 · 베이스 — app.js = 기능과 1~6단계 기본, theory.js = 보강 카드와 7·8단계, adapt.js = 난이도 조절과 기록 */
+/* 화성학 스터디 · 베이스 — app.js = 기능과 1~6단계 기본, theory.js = 보강 카드와 7·8단계, read.js = 악보 읽기 트랙, adapt.js = 난이도 조절과 기록 */
 
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
@@ -1002,8 +1002,8 @@ function home() {
   <main class="home">
     ${homeTop()}
     ${!isStandalone() && !S.hideInstall ? `<div class="tip"><b>앱처럼 쓰기:</b> iPhone은 공유 → "홈 화면에 추가", Android는 ⋮ → "홈 화면에 추가". 오프라인에서도 돼요.<button class="x" id="hideTip">✕</button></div>` : ''}
-    ${LESSONS.map(L => `
-      <details class="stage" ${L.stage === curStage() ? 'open' : ''}><summary><span class="num">${L.stage}</span>${L.title}${stageBadge(L)}</summary>
+    ${LESSONS.map((L, i) => `${L.track && !LESSONS[i - 1].track ? '<h2 class="trackh">📖 악보 읽기 트랙 <small>이론 단계와 따로 진행</small></h2>' : ''}
+      <details class="stage" ${L.stage === curStage() || (L.track && L.stage === readStage()) ? 'open' : ''}><summary><span class="num ${L.track ? 'rd' : ''}">${L.label || L.stage}</span>${L.title}${stageBadge(L)}</summary>
         <a class="row lesson" href="#/lesson/${L.id}">📖 개념 카드 ${L.cards.length}장 ${S.lessons[L.id] === L.cards.length ? '<span class="done">✓ 읽음</span>' : S.pos?.[L.id] ? `<span class="new">${+S.pos[L.id] + 1}번부터 이어 보기</span>` : S.lessons[L.id] ? '<span class="new">카드 추가됨</span>' : '<span class="new">먼저 읽기</span>'}</a>
         ${L.quizzes.map(q => { const m = Math.round(mastery(q) * 100); return `<a class="row" href="#/quiz/${q}"><span>${QUIZ[q].ear ? '🎧' : '✏️'} ${QUIZ[q].title} ${chip(q)}</span><span class="meter"><i style="width:${m}%"></i></span><span class="pct">${m}%</span></a>`; }).join('')}
       </details>`).join('')}
@@ -1068,10 +1068,12 @@ function lesson(id) {
     app.innerHTML = `
     <header class="bar"><a href="#/" class="back">✕</a><div class="progress"><i style="width:${(i + 1) / L.cards.length * 100}%"></i></div><button class="count" id="list">${i + 1}/${L.cards.length} ☰</button></header>
     <main class="card">
-      <p class="qtitle">${L.stage}단계 · ${L.title}${c.add ? ' <span class="new">보강</span>' : ''}</p>
+      <p class="qtitle">${L.label || L.stage + '단계'} · ${L.title}${c.add ? ' <span class="new">보강</span>' : ''}</p>
       <h2>${c.h}</h2>
       <div class="body">${c.b}</div>
       ${c.board ? `<div class="boardwrap">${board(c.board)}</div>${c.cap ? `<p class="cap">${c.cap}</p>` : ''}` : ''}
+      ${(c.staffs || []).map(s => `<div class="boardwrap">${staffSvg(s)}</div>`).join('')}
+      ${(c.scores || []).map((s, n) => `<div class="tab" data-sc="${n}"><p class="tabt">${s.t}</p>${staffSvg(s)}<div class="tabbtn"><button data-sp="${n}" data-rate="1">▶ 듣기</button><button data-sp="${n}" data-rate="0.6">🐢 느리게</button><button data-stop>■</button></div></div>`).join('')}
       ${(c.boards || []).map(b => `<div class="boardwrap">${board(b)}</div><p class="cap">${b.cap || ''}</p>`).join('')}
       ${(c.tabs || []).map((t, n) => `<div class="tab"><p class="tabt">${t.t}</p>${tabSvg(t)}<div class="tabbtn"><button data-tab="${n}" data-rate="1">▶ 듣기</button><button data-tab="${n}" data-rate="0.6">🐢 느리게</button><button data-stop>■</button></div></div>`).join('')}
       ${c.loop ? loopHtml(c.loop) : ''}
@@ -1083,6 +1085,7 @@ function lesson(id) {
     wireSounds(app);
     $$('[data-tab]').forEach(b => b.onclick = () => playTab(c.tabs[+b.dataset.tab], +b.dataset.rate));
     $$('[data-stop]').forEach(b => b.onclick = stopAll);
+    $$('[data-sp]').forEach(b => b.onclick = () => playScore(c.scores[+b.dataset.sp], +b.dataset.rate, b.closest('.tab')));
     if (c.loop) wireLoop(c.loop);
     $('#list').onclick = () => { list = true; draw(); };
     $('#prev').onclick = () => { if (i > 0) { i--; draw(); } };
@@ -1129,7 +1132,7 @@ function runQuiz(ids, title, o = {}) {
       <h2 class="prompt">${q.prompt}</h2>
       ${q.listen ? `<button class="listen">🔊 다시 듣기</button>` : ''}
       ${q.listen && !S.settings.sound ? `<p class="warn">설정에서 소리를 켜주세요.</p>` : ''}
-      <div class="boardwrap">${q.board ? board(q.board) : ''}</div>
+      <div class="boardwrap">${q.html || ''}${q.board ? board(q.board) : ''}</div>
       <div class="feedback"></div>
       <div class="choices ${many ? 'grid12' : wide ? 'wide' : ''}">${(q.choices || []).map((c, i) => `<button class="choice" data-i="${i}">${c.label}</button>`).join('')}</div>
       <button class="next hidden primary">다음 →</button>
@@ -1138,6 +1141,7 @@ function runQuiz(ids, title, o = {}) {
     $$('.fb-hit').forEach(r => r.onclick = () => answer({ s: +r.dataset.s, f: +r.dataset.f }));
     const l = $('.listen'); if (l) l.onclick = () => { stopAll(); q.play(); };
     $('.next').onclick = () => { qn++; next(); };
+    if (q.custom) q.custom($('.boardwrap'), v => answer(v)); // 탭 리듬, 스스로 채점 같은 직접 만든 문제
     if (q.autoplay) later(q.play, 150);
     t0 = performance.now(); away = false;
   };
@@ -1149,14 +1153,15 @@ function runQuiz(ids, title, o = {}) {
     const dt = performance.now() - t0, ms = away || dt > 40000 ? null : Math.round(dt);
     const res = grade(q.key, ok, ms, q.qid); hist.push({ id: q.qid, key: q.key, res, ms });
     if (ok) score++; else wrongs.push(q);
-    $$('.choice').forEach(b => {
+    if (q.choices) $$('.choice').forEach(b => {
       const c = q.choices[+b.dataset.i];
       if (q.correct(c.v)) b.classList.add('right'); else if (b === btn) b.classList.add('wrong');
       b.disabled = true;
     });
     let after = q.after;
     if (after && q.tap && !ok) after = { ...after, marks: [...after.marks, { s: v.s, f: v.f, t: '✕', c: 'bad' }] };
-    $('.boardwrap').innerHTML = after ? board(after) : '';
+    if (q.custom) { if (q.reveal) q.reveal(v, ok); }
+    else $('.boardwrap').innerHTML = (q.afterHtml ?? q.html ?? '') + (after ? board(after) : '');
     $('.feedback').innerHTML = `<p class="${ok ? 'ok' : 'no'}"><b>${!ok ? '아쉬워요' : res === 'slow' ? '정답, 조금 느려요' : '정답!'}</b>${ms != null ? ` <small>${(ms / 1000).toFixed(1)}초</small>` : ''} ${q.explain}</p>`;
     stopAll();
     if (q.playAfter) q.playAfter(); else if (!q.listen) q.play(); else if (!ok) later(q.play, 300);

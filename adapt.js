@@ -6,6 +6,8 @@ S.log = S.log || [];    // 최근 답 600개: [시각, 문제 키, 결과, ms, �
 S.start = S.start || 0; // 진단으로 정한 시작 단계 (0 = 아직 안 함)
 
 const allQuiz = () => LESSONS.flatMap(l => l.quizzes);
+const TH = () => LESSONS.filter(l => !l.track); // 이론 단계만 (악보 트랙 제외)
+const isRead = id => !!lessonOf(id).track;
 const lessonOf = id => LESSONS.find(l => l.quizzes.includes(id));
 const stageOf = id => lessonOf(id).stage;
 
@@ -13,7 +15,8 @@ const stageOf = id => lessonOf(id).stage;
 const LIMIT = {
   f2n5: 5, f2n12: 6, n2f: 6, steps: 5, ivB: 6, ivA: 7, earB: 7, earA: 8, deg: 6, degTap: 8, keysig: 6, rel: 7, minType: 12, degEarA: 9, degEarB: 10,
   ctone: 7, cqual: 8, earT: 9, earQ: 10, cext: 9, tension: 8, dia: 8, rn: 7, func: 8, findKey: 12, subst: 12, avoid: 15,
-  iivi: 12, next: 12, blues: 7, earProg: 12, cls: 12, tritone: 8, keychg: 10, pentaTap: 7, pentaNot: 10, pentaOver: 9, degEarP: 10, gt: 8, gtNext: 10, gtTap: 8, earCT: 9,
+  iivi: 12, next: 12, blues: 7, earProg: 12, cls: 12, tritone: 8, keychg: 10,   pentaTap: 7, pentaNot: 10, pentaOver: 9, degEarP: 10, gt: 8, gtNext: 10, gtTap: 8, earCT: 9,
+  rdName: 3, rdLedger: 4, rdPos: 6, rdKey: 5, rdAcc: 8, rdVal: 5, rdTapA: 99, rdTapB: 99, rdSeq: 8, rdPlay: 99,
 };
 const limitOf = id => (LIMIT[id] || 10) * 1000 * (S.settings.pace || 1);
 // 이 퀴즈가 안 되면 먼저 봐야 할 퀴즈
@@ -22,6 +25,7 @@ const PRE = {
   ctone: ['deg'], cqual: ['ivB'], earQ: ['earT'], cext: ['ctone'], tension: ['ctone'], dia: ['ctone', 'deg'], rn: ['dia'], func: ['rn'], findKey: ['dia'], subst: ['func'], avoid: ['tension'],
   iivi: ['dia'], next: ['iivi'], blues: ['dia'], earProg: ['earT'], cls: ['iivi', 'rn'], tritone: ['ctone'], keychg: ['iivi'],
   pentaTap: ['ivB'], pentaNot: ['deg'], pentaOver: ['ctone'], degEarP: ['degEarA'], gt: ['ctone'], gtNext: ['gt'], gtTap: ['cqual', 'gt'], earCT: ['earQ', 'degEarA'],
+  rdLedger: ['rdName'], rdPos: ['rdName'], rdKey: ['rdName'], rdAcc: ['rdKey'], rdTapB: ['rdTapA'], rdSeq: ['rdPos', 'rdKey'], rdPlay: ['rdSeq'],
 };
 const preOf = id => PRE[id] || [];
 const audible = id => S.settings.sound || !QUIZ[id].ear;
@@ -51,13 +55,13 @@ function passed(id) {
   const s = stat(id);
   // 느려도 아주 정확하면 넘어간다 (속도는 '느림' 표시로 따로 연습). 한곳에 갇히지 않게
   if (s.n >= 8) return s.acc >= 0.75 && (s.fast >= 0.5 || (s.n >= 15 && s.acc >= 0.88));
-  return !QUIZ[id].ear && stageOf(id) < S.start;
+  return !QUIZ[id].ear && !isRead(id) && stageOf(id) < S.start;
 }
 function stageShare(stage) {
-  const q = LESSONS.find(l => l.stage === stage).quizzes.filter(audible);
+  const q = LESSONS.find(l => l.stage === stage).quizzes.filter(audible).filter(id => !QUIZ[id].home);
   return q.filter(passed).length / q.length;
 }
-const maxStage = () => Math.max(...LESSONS.map(l => l.stage));
+const maxStage = () => Math.max(...TH().map(l => l.stage));
 const isBase = new Set(Object.values(PRE).flat());
 function curStage() {
   // 시작 단계보다 아래라도 바탕이 되는 퀴즈가 무너졌으면 거기로 내려간다
@@ -68,9 +72,15 @@ function curStage() {
 // 새로 배울 차례인 퀴즈: 앞 퀴즈를 통과했고 카드를 읽은 단계
 function frontier() {
   const cur = curStage();
-  const ok = allQuiz().filter(id => audible(id) && !passed(id) && stageOf(id) <= cur && preOf(id).every(p => passed(p) || !audible(p)));
+  const ok = allQuiz().filter(id => audible(id) && !isRead(id) && !QUIZ[id].home && !passed(id) && stageOf(id) <= cur && preOf(id).every(p => passed(p) || !audible(p)));
   const read = ok.filter(id => S.lessons[lessonOf(id).id] || stageOf(id) < S.start);
   return read.length ? read : ok.filter(id => stageOf(id) === cur);
+}
+// 악보 트랙: R1부터 차례로. 카드를 읽은 단계의 퀴즈만
+const readOn = () => LESSONS.some(l => l.track && S.lessons[l.id]);
+function readStage() { for (const l of LESSONS.filter(l => l.track)) if (l.quizzes.length && !l.quizzes.filter(id => !QUIZ[id].home).every(passed)) return l.stage; return 106; }
+function readFrontier() {
+  return allQuiz().filter(id => isRead(id) && !QUIZ[id].home && !passed(id) && S.lessons[lessonOf(id).id] && preOf(id).every(passed));
 }
 const seen = id => (S.qs[id] || []).length > 0 || QUIZ[id].items().some(k => S.items[k]);
 const dueCount = id => QUIZ[id].items().filter(k => S.items[k] && isDue(S.items[k])).length;
@@ -88,12 +98,12 @@ function pickFrontier(fr) {
 
 /* ───────── 오늘의 5분: 문제 고르기 ───────── */
 function pickDaily({ hist, prevKey }) {
-  const ids = allQuiz().filter(audible), last = hist.slice(-3), prev = hist[hist.length - 1];
+  const ids = allQuiz().filter(id => audible(id) && !QUIZ[id].home), last = hist.slice(-3), prev = hist[hist.length - 1];
   const cold = last.length === 3 && last.every(h => h.res === 'wrong');
   const hot = hist.length >= 4 && hist.slice(-4).every(h => h.res === 'fast');
   // 같은 퀴즈 3연속, 귀 훈련 3연속은 피한다
   const last2 = hist.slice(-2), fresh = id => !(last2.length === 2 && (last2.every(h => h.id === id) || (QUIZ[id].ear && last2.every(h => QUIZ[h.id].ear))));
-  const started = ids.filter(id => seen(id) && fresh(id)), fr = frontier().filter(fresh);
+  const started = ids.filter(id => seen(id) && fresh(id)), fr = frontier().filter(fresh), rf = readOn() ? readFrontier().filter(fresh) : [];
   const due = started.filter(id => dueCount(id) > 0);
   const roll = Math.random();
   let id, why;
@@ -103,6 +113,8 @@ function pickDaily({ hist, prevKey }) {
     if (base.length) { id = pick(base); why = '기초 다시'; } else if (sure.length) { id = pick(sure); why = '몸풀기'; }
   }
   if (!id && hot && fr.length) { id = pickFrontier(fr); why = '한 단계 위'; }
+  // 악보 트랙을 시작했으면 네 문제에 하나꼴로 악보 읽기
+  if (!id && rf.length && Math.random() < 0.25) { id = pickBy(rf, i => 1 / (1 + rf.indexOf(i))); why = '악보 읽기'; }
   if (!id && roll < 0.45 && started.length) {
     id = pickBy(started, weakness); why = '약점';
     const s = stat(id), base = preOf(id).filter(p => audible(p) && !passed(p));
@@ -183,13 +195,17 @@ function diagnose() {
 const LAB = { new: '자료 부족', weak: '약함', slow: '느림', mid: '연습 중', good: '익힘' };
 const chip = id => { const s = status(id); return s === 'new' ? '' : `<span class="chip ${s}">${LAB[s]}</span>`; };
 function stageBadge(L) {
-  const q = L.quizzes.filter(audible), p = q.filter(passed).length, w = L.quizzes.filter(id => status(id) === 'weak').length;
+  if (!L.quizzes.length) return ' <span class="badge">곡</span>';
+  const q = L.quizzes.filter(audible).filter(id => !QUIZ[id].home), p = q.filter(passed).length, w = L.quizzes.filter(id => status(id) === 'weak').length;
   return ` <span class="badge">${p}/${q.length} 통과${w ? ` · 약함 ${w}` : ''}</span>`;
 }
 function recommend() {
   const L = LESSONS.find(l => l.stage === curStage());
   const main = recMain(), card = { t: `${L.stage}단계 카드 읽기: ${L.title}`, d: S.lessons[L.id] ? '새로 추가된 카드가 있어요' : '지금 단계의 개념부터', h: `#/lesson/${L.id}` };
-  return S.start && S.lessons[L.id] !== L.cards.length ? [main, card] : [main];
+  const out = S.start && S.lessons[L.id] !== L.cards.length ? [main, card] : [main];
+  const RL = LESSONS.find(l => l.track && l.stage === readStage());
+  if (readOn() && RL && S.lessons[RL.id] !== RL.cards.length) out.push({ t: `악보 읽기 ${RL.label}: ${RL.title}`, d: '카드부터 읽어요', h: `#/lesson/${RL.id}` });
+  return out;
 }
 function recMain() {
   if (!S.start) return { t: '시작 진단 하기', d: '6~18문제로 시작 단계를 정해요', h: '#/diag' };
@@ -198,14 +214,14 @@ function recMain() {
     const base = preOf(weak).find(p => audible(p) && !passed(p));
     const pc = Math.round(stat(weak).acc * 100);
     return base ? { t: `먼저 "${QUIZ[base].title}"`, d: `"${QUIZ[weak].title}"이(가) ${pc}%예요. 바탕이 되는 이 문제부터 다지는 게 빨라요.`, h: `#/quiz/${base}` }
-      : { t: `약점 연습: ${QUIZ[weak].title}`, d: `최근 정답률 ${pc}%. ${stageOf(weak)}단계 카드를 다시 보고 풀면 좋아요.`, h: `#/quiz/${weak}` };
+      : { t: `약점 연습: ${QUIZ[weak].title}`, d: `최근 정답률 ${pc}%. ${lessonOf(weak).label || stageOf(weak) + '단계'} 카드를 다시 보고 풀면 좋아요.`, h: `#/quiz/${weak}` };
   }
   const slow = allQuiz().find(id => audible(id) && status(id) === 'slow');
   if (slow) return { t: `속도 올리기: ${QUIZ[slow].title}`, d: '정확하지만 느려요. 즉흥에서 쓰려면 바로 나와야 해요.', h: `#/quiz/${slow}` };
   const f = frontier()[0];
   return f ? { t: `다음 퀴즈: ${QUIZ[f].title}`, d: `${stageOf(f)}단계`, h: `#/quiz/${f}` } : { t: '전부 통과했어요', d: '오늘의 5분으로 유지하고 반주에서 솔로를 쳐 보세요', h: '#/daily' };
 }
-const recHtml = () => recommend().map((r, i) => `<a class="rec" href="${r.h}"><b>${i ? '📖' : '👉'} ${r.t}</b><span>${r.d}</span></a>`).join('');
+const recHtml = () => recommend().map((r, i) => `<a class="rec" href="${r.h}"><b>${i ? (r.t.startsWith('악보') ? '🎼' : '📖') : '👉'} ${r.t}</b><span>${r.d}</span></a>`).join('');
 function homeTop() {
   const due = allQuiz().filter(audible).reduce((a, id) => a + dueCount(id), 0);
   const cta = !S.start && S.log.length < 10
@@ -237,6 +253,14 @@ function itemLabel(key, id) {
     case 'ep': return `${PROGS[p[1]].rn} 듣기`;
     case 'kc': return '전조 도착 키';
     case 'pt': return `펜타토닉 ${DEG[p[1]]}음 짚기`;
+    case 'sn': case 'sl': return `악보 ${noOct(p[1])} 읽기`;
+    case 'sp': return `악보 ${noOct(p[1])} 지판에서`;
+    case 'sk': return `${p[1]} 조표에서 ${p[2]}`;
+    case 'sa': return { carry: '임시표가 마디 끝까지', nat: '제자리표', bar: '마디줄 넘으면 취소', oct: '다른 옥타브는 그대로' }[p[1]];
+    case 'sv': return `${(p[1] === 'n' ? VALUES : RESTS).find(v => v[0] === +p[2])[1]} 길이`;
+    case 'st': case 'su': return `리듬 탭: ${(p[0] === 'st' ? RHY[0] : RHY[1])[p[1]].replace(/r/g, '쉼')}`;
+    case 'sq': return `${p[1]} 메이저 4음 읽기${+p[2] ? ' (덧줄·도약)' : ''}`;
+    case 'sx': return `${p[1]} 메이저 보고 치기`;
     case 'po': return `블루스 ${{ 0: 'Ⅰ7', 5: 'Ⅳ7', 7: 'Ⅴ7' }[p[2]]} 위의 ${DEG[p[1]]}`;
     case 'gn': return `${gtPairs[p[1]][0]} 가이드톤 잇기 (${+p[2] === 1 ? '3음' : '7음'}에서)`;
     case 'gp': return `${c(p[1])} 가이드톤 ${CH[p[1]].t[p[2]][2]} 짚기`;
@@ -263,6 +287,9 @@ function tagsOf(key) {
     case 'iv': return [p[2] === 'M' ? '메이저 ⅱ–Ⅴ–Ⅰ' : '마이너 ⅱ–Ⅴ–ⅰ'];
     case 'cl': return [{ d: '다이아토닉 구별', s: '세컨더리 도미넌트', m: '모달 인터체인지', t: '트라이톤 대리' }[p[2][0]]];
     case 'gn': return [`${gtPairs[p[1]][0]} 가이드톤`];
+    case 'sn': case 'sl': return [`악보 ${parseN(p[1]).p < 0 ? '아래 덧줄' : parseN(p[1]).p > 8 ? '위 덧줄' : parseN(p[1]).p % 2 ? '칸' : '줄'}`];
+    case 'sp': return [`악보→지판 ${/[♯♭]/.test(p[1]) ? '임시표 음' : '자연음'}`];
+    case 'st': case 'su': return [/1/.test((p[0] === 'st' ? RHY[0] : RHY[1])[p[1]]) ? '16분 리듬' : /2/.test((p[0] === 'st' ? RHY[0] : RHY[1])[p[1]]) ? '8분 리듬' : '4분 리듬'];
     default: return [];
   }
 }
@@ -336,7 +363,7 @@ function me() {
     <button class="primary" id="cp" style="width:100%">기록 복사</button>
     <p></p><textarea readonly id="rt"></textarea>
     <hr><h3>시작 단계</h3>
-    <label class="tog"><span>내 시작 단계<small>이보다 낮은 단계는 아는 것으로 봐요</small></span><select id="st">${[0, ...LESSONS.map(l => l.stage)].map(s => `<option value="${s}" ${s === S.start ? 'selected' : ''}>${s ? `${s}단계` : '미정'}</option>`).join('')}</select></label>
+    <label class="tog"><span>내 시작 단계<small>이보다 낮은 단계는 아는 것으로 봐요</small></span><select id="st">${[0, ...TH().map(l => l.stage)].map(s => `<option value="${s}" ${s === S.start ? 'selected' : ''}>${s ? `${s}단계` : '미정'}</option>`).join('')}</select></label>
     <label class="tog"><span>속도 기준<small>이보다 느린 정답은 "느림"으로 봐요</small></span><select id="pc">${[[1.6, '여유'], [1, '보통'], [0.75, '빠르게']].map(([v, n]) => `<option value="${v}" ${(S.settings.pace || 1) === v ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
     <a class="row" href="#/diag">🧭 시작 진단 다시 하기</a>
     <hr><h3>백업과 복원</h3>

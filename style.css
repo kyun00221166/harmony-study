@@ -186,3 +186,24 @@ textarea { width: 100%; min-height: 110px; background: var(--panel); color: var(
 select { background: var(--panel2); color: var(--text); border: 0; border-radius: 10px; padding: 10px; font: inherit; }
 .plain { color: #d7dae2; font-size: 15px; line-height: 1.7; } .plain li { margin: 4px 0; }
 .btn.primary { background: var(--accent); }
+
+/* 악보 */
+.staff { width: 100%; height: auto; display: block; }
+.st-l { stroke: #8a90a2; stroke-width: 1.6; } .st-bar { stroke: #8a90a2; stroke-width: 2; }
+.st-fill, .st-head { fill: var(--text); } .st-open { fill: none; stroke: var(--text); stroke-width: 2.4; }
+.st-clef { fill: none; stroke: var(--text); stroke-width: 3.4; stroke-linecap: round; }
+.st-acc { fill: var(--text); font-size: 26px; text-anchor: middle; } .st-acc.sm { font-size: 22px; }
+.st-time { fill: var(--text); font-size: 30px; font-weight: 900; text-anchor: middle; }
+.st-stem { stroke: var(--text); stroke-width: 2; } .st-beam { stroke: var(--text); stroke-width: 5.5; }
+.st-flag, .st-rest { fill: none; stroke: var(--text); stroke-width: 2.6; stroke-linecap: round; }
+.st-ch { fill: var(--accent); font-size: 22px; font-weight: 800; }
+.st-name { fill: var(--ok); font-size: 19px; font-weight: 700; text-anchor: middle; }
+.st-tabf { fill: var(--text); font-size: 17px; font-weight: 800; text-anchor: middle; } .st-sn { fill: var(--mute); font-size: 14px; font-weight: 700; }
+.nt.on .st-head, .nt.on .st-fill, .nt.hl .st-head, .nt.hl .st-fill { fill: var(--accent); } .nt.on .st-open, .nt.hl .st-open { stroke: var(--accent); }
+.nt.on .st-stem, .nt.hl .st-stem, .nt.on .st-flag, .nt.hl .st-flag { stroke: var(--accent); } .nt.on .st-tabf { fill: var(--accent); }
+.num.rd { background: var(--blue); }
+.trackh { font-size: 18px; margin: 26px 0 4px; } .trackh small { display: block; margin-top: 2px; }
+.beats { display: flex; gap: 10px; justify-content: center; margin: 12px 0; } .beats i { width: 16px; height: 16px; border-radius: 50%; background: var(--panel2); } .beats i.on { background: var(--accent); }
+.tappad { width: 100%; min-height: 130px; border-radius: 18px; background: var(--panel2); font-size: 22px; font-weight: 800; touch-action: manipulation; user-select: none; }
+.tappad.rec { background: #23402f; } .tappad.hit { background: var(--ok); color: #0b1a12; }
+.rt-exp { fill: var(--accent); } .rt-tap { fill: var(--ok); }
